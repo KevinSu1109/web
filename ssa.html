@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SSA 學生自主幾何探究</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap');
+        body { font-family: 'Noto Sans TC', sans-serif; background-color: #f8fafc; }
+        .geometric-canvas { background: white; touch-action: none; transition: all 0.3s ease; }
+        input[type=range] { width: 100%; height: 6px; border-radius: 5px; appearance: none; background: #e2e8f0; outline: none; }
+        input[type=range]::-webkit-slider-thumb { appearance: none; width: 22px; height: 22px; background: #3b82f6; border-radius: 50%; cursor: pointer; border: 3px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .spotlight-active { position: fixed; inset: 0; z-index: 50; padding: 1rem; background: white; }
+    </style>
+</head>
+<body class="pb-12">
+
+    <div class="max-w-5xl mx-auto px-4 pt-6">
+        <!-- Header -->
+        <header class="mb-6">
+            <h1 class="text-3xl font-extrabold text-slate-800">📐 SSA 學生自主幾何探究</h1>
+            <p class="text-slate-500 mt-1">調整邊長與角度，觀察三角形的構成規律</p>
+        </header>
+
+        <!-- Main Content -->
+        <section class="block">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Control Panel -->
+                <div class="lg:col-span-4 space-y-4">
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+                        <h3 class="font-bold text-slate-800 mb-4 flex items-center gap-2">
+                            <span class="w-1.5 h-5 bg-blue-500 rounded-full"></span> 條件設定
+                        </h3>
+                        
+                        <div class="space-y-5">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-400 uppercase mb-2">角度類型 ∠B</label>
+                                <select id="caseSelect" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <option value="acute">銳角 (∠B < 90°)</option>
+                                    <option value="right">直角 (∠B = 90°)</option>
+                                    <option value="obtuse">鈍角 (∠B > 90°)</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <div class="flex justify-between mb-2">
+                                    <label class="text-sm font-medium text-slate-700">鄰邊 c (線段 AB)</label>
+                                    <span id="valC" class="text-blue-600 font-bold">150</span>
+                                </div>
+                                <input type="range" id="sliderC" min="80" max="180" value="150">
+                            </div>
+
+                            <div>
+                                <div class="flex justify-between mb-2">
+                                    <label class="text-sm font-medium text-slate-700">對邊 b (線段 AC)</label>
+                                    <span id="valB" class="text-blue-600 font-bold">100</span>
+                                </div>
+                                <input type="range" id="sliderB" min="30" max="220" value="100">
+                            </div>
+
+                            <div class="pt-4 border-t border-slate-50">
+                                <label class="block text-xs font-bold text-slate-400 uppercase mb-3 text-center text-slate-400">手動擺動線段 AC</label>
+                                <input type="range" id="sliderSwing" min="0" max="360" value="90">
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-2">
+                                <button id="btnToggleSwing" class="py-2 px-3 bg-slate-100 text-slate-600 rounded-xl text-xs font-bold hover:bg-slate-200 transition-all">
+                                    擺動參考線：關
+                                </button>
+                                <button id="toggleGhost" class="py-2 px-3 bg-slate-800 text-white rounded-xl text-xs font-bold hover:bg-black transition-all">
+                                    顯示所有可能解
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Status Display -->
+                    <div id="statusBox" class="p-5 rounded-2xl border-2 transition-all shadow-sm flex items-start gap-3 bg-white">
+                        <div id="statusIcon" class="mt-1 text-xl"></div>
+                        <div>
+                            <p id="statusTitle" class="font-bold text-slate-800"></p>
+                            <p id="statusDesc" class="text-sm text-slate-600 mt-0.5"></p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Canvas Area -->
+                <div class="lg:col-span-8 space-y-4">
+                    <div id="canvasContainer" class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 relative">
+                        <div class="flex justify-between items-center mb-2 px-2 text-slate-400">
+                            <span class="text-xs font-bold uppercase tracking-wider">幾何動態畫布</span>
+                            <button onclick="toggleSpotlight()" class="p-2 hover:bg-slate-50 rounded-lg transition-all" title="全螢幕聚焦">
+                                🔍
+                            </button>
+                        </div>
+                        
+                        <div class="aspect-video w-full rounded-xl overflow-hidden bg-slate-50 border border-slate-100">
+                            <svg id="svgCanvas" viewBox="0 0 600 400" class="w-full h-full">
+                                <defs>
+                                    <marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                                      <path d="M 0 0 L 10 5 L 0 10 z" fill="#cbd5e1" />
+                                    </marker>
+                                </defs>
+                                <g id="mainGroup">
+                                    <line id="ray" x1="50" y1="250" x2="550" y2="250" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="5,5" marker-end="url(#arrow)" />
+                                    <polyline id="rightAngleMarker" points="" fill="none" stroke="#94a3b8" stroke-width="1.5" class="hidden" />
+                                    <circle id="guideCircle" cx="0" cy="0" r="0" fill="none" stroke="#e2e8f0" stroke-width="1" />
+                                    
+                                    <!-- Triangle Shapes -->
+                                    <polygon id="triMain" points="" fill="rgba(59, 130, 246, 0.1)" stroke="none" />
+                                    <!-- 第二個可能解使用淡紅色的底圖 -->
+                                    <polygon id="triGhost" points="" fill="rgba(239, 68, 68, 0.15)" stroke="none" class="hidden" />
+
+                                    <!-- Lines -->
+                                    <line id="lineAB" x1="0" y1="0" x2="0" y2="0" stroke="#1e293b" stroke-width="4" stroke-linecap="round" />
+                                    <line id="lineAC" x1="0" y1="0" x2="0" y2="0" stroke="#3b82f6" stroke-width="4" stroke-linecap="round" />
+                                    <line id="lineAC_Ghost" x1="0" y1="0" x2="0" y2="0" stroke="#ef4444" stroke-width="2" stroke-dasharray="4,2" class="hidden" />
+
+                                    <!-- Interactive Swing Line -->
+                                    <line id="swingLine" x1="0" y1="0" x2="0" y2="0" stroke="#3b82f6" stroke-width="2" opacity="0.3" display="none" />
+                                    <circle id="swingHitPoint" cx="0" cy="0" r="5" fill="#ef4444" class="hidden" />
+
+                                    <!-- Points -->
+                                    <circle id="pointB" cx="50" cy="250" r="6" fill="#1e293b" />
+                                    <circle id="pointA" cx="0" cy="0" r="6" fill="#3b82f6" />
+                                    <circle id="pointC" cx="0" cy="0" r="6" fill="#3b82f6" class="hidden" />
+                                    <circle id="pointD" cx="0" cy="0" r="5" fill="#ef4444" class="hidden" />
+
+                                    <!-- Labels -->
+                                    <text id="labelB" x="35" y="275" class="text-sm font-bold" fill="#1e293b">B</text>
+                                    <text id="labelA" x="0" y="0" class="text-sm font-bold" fill="#3b82f6">A</text>
+                                    <text id="labelC" x="0" y="0" class="text-sm font-bold" fill="#3b82f6">C</text>
+                                    <text id="labelD" x="0" y="0" class="text-sm font-bold hidden" fill="#ef4444">C'</text>
+                                    <text id="angleValue" x="55" y="240" font-size="12" fill="#64748b" font-weight="bold"></text>
+                                </g>
+                            </svg>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-100 rounded-2xl p-6 border border-slate-200">
+                        <h4 class="font-bold text-slate-800 mb-2 italic">觀察紀錄：</h4>
+                        <div id="analysisContent" class="text-slate-700 text-sm leading-relaxed">
+                            <!-- JS Injection -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        let ghostVisible = false;
+        let swingLineVisible = false;
+
+        const elements = {
+            caseSelect: document.getElementById('caseSelect'),
+            sliderC: document.getElementById('sliderC'),
+            sliderB: document.getElementById('sliderB'),
+            sliderSwing: document.getElementById('sliderSwing'),
+            valC: document.getElementById('valC'),
+            valB: document.getElementById('valB'),
+            mainGroup: document.getElementById('mainGroup'),
+            lineAB: document.getElementById('lineAB'),
+            lineAC: document.getElementById('lineAC'),
+            lineAC_Ghost: document.getElementById('lineAC_Ghost'),
+            triMain: document.getElementById('triMain'),
+            triGhost: document.getElementById('triGhost'),
+            swingLine: document.getElementById('swingLine'),
+            swingHitPoint: document.getElementById('swingHitPoint'),
+            rightAngleMarker: document.getElementById('rightAngleMarker'),
+            pointA: document.getElementById('pointA'),
+            pointC: document.getElementById('pointC'),
+            pointD: document.getElementById('pointD'),
+            guideCircle: document.getElementById('guideCircle'),
+            statusBox: document.getElementById('statusBox'),
+            statusTitle: document.getElementById('statusTitle'),
+            statusDesc: document.getElementById('statusDesc'),
+            statusIcon: document.getElementById('statusIcon'),
+            analysisContent: document.getElementById('analysisContent'),
+            btnToggleSwing: document.getElementById('btnToggleSwing'),
+            toggleGhost: document.getElementById('toggleGhost')
+        };
+
+        function toggleSpotlight() {
+            document.getElementById('canvasContainer').classList.toggle('spotlight-active');
+        }
+
+        function update() {
+            const B = { x: 50, y: 250 };
+            let angleDeg = 30;
+            let offset_x = 0;
+
+            if (elements.caseSelect.value === 'right') {
+                angleDeg = 90;
+                offset_x = 150;
+            } else if (elements.caseSelect.value === 'obtuse') {
+                angleDeg = 135;
+                offset_x = 220;
+            }
+
+            elements.mainGroup.style.transform = `translateX(${offset_x}px)`;
+
+            const c = parseInt(elements.sliderC.value);
+            const bSide = parseInt(elements.sliderB.value);
+            const swingDeg = parseInt(elements.sliderSwing.value);
+            
+            elements.valC.innerText = c;
+            elements.valB.innerText = bSide;
+
+            const angleRad = (angleDeg * Math.PI) / 180;
+            const Ax = B.x + c * Math.cos(angleRad);
+            const Ay = B.y - c * Math.sin(angleRad);
+            
+            elements.pointA.setAttribute('cx', Ax);
+            elements.pointA.setAttribute('cy', Ay);
+            document.getElementById('labelA').setAttribute('x', Ax - 5);
+            document.getElementById('labelA').setAttribute('y', Ay - 15);
+            document.getElementById('angleValue').textContent = `∠B = ${angleDeg}°`;
+
+            elements.lineAB.setAttribute('x1', B.x);
+            elements.lineAB.setAttribute('y1', B.y);
+            elements.lineAB.setAttribute('x2', Ax);
+            elements.lineAB.setAttribute('y2', Ay);
+
+            if (angleDeg === 90) {
+                const s = 15;
+                elements.rightAngleMarker.setAttribute('points', `${B.x + s},${B.y} ${B.x + s},${B.y - s} ${B.x},${B.y - s}`);
+                elements.rightAngleMarker.classList.remove('hidden');
+            } else {
+                elements.rightAngleMarker.classList.add('hidden');
+            }
+
+            const sweepRad = (swingDeg * Math.PI) / 180;
+            const swX = Ax + bSide * Math.cos(sweepRad);
+            const swY = Ay + bSide * Math.sin(sweepRad);
+            elements.swingLine.setAttribute('x1', Ax);
+            elements.swingLine.setAttribute('y1', Ay);
+            elements.swingLine.setAttribute('x2', swX);
+            elements.swingLine.setAttribute('y2', swY);
+            elements.swingLine.setAttribute('display', swingLineVisible ? 'inline' : 'none');
+
+            elements.guideCircle.setAttribute('cx', Ax);
+            elements.guideCircle.setAttribute('cy', Ay);
+            elements.guideCircle.setAttribute('r', bSide);
+
+            if (swingLineVisible && Math.abs(swY - 250) < 5 && swX > B.x) {
+                elements.swingHitPoint.setAttribute('cx', swX);
+                elements.swingHitPoint.setAttribute('cy', 250);
+                elements.swingHitPoint.classList.remove('hidden');
+            } else {
+                elements.swingHitPoint.classList.add('hidden');
+            }
+
+            const h = Math.abs(250 - Ay); 
+            let intersections = [];
+            if (bSide >= h) {
+                const dx = Math.sqrt(Math.max(0, bSide*bSide - h*h));
+                const x1 = Ax + dx;
+                const x2 = Ax - dx;
+                if (x1 > B.x + 0.1) intersections.push(x1);
+                if (x2 > B.x + 0.1 && Math.abs(x1 - x2) > 0.5) intersections.push(x2);
+            }
+            intersections.sort((p1, p2) => p2 - p1);
+
+            if (intersections.length === 0) {
+                showStatus('none');
+            } else if (intersections.length === 1) {
+                showStatus('one', intersections[0], Ax, Ay, B);
+            } else {
+                showStatus('two', intersections[0], Ax, Ay, B, intersections[1]);
+            }
+        }
+
+        function showStatus(type, cx, ax, ay, b, dx) {
+            elements.pointC.classList.add('hidden');
+            elements.pointD.classList.add('hidden');
+            elements.triGhost.classList.add('hidden');
+            elements.lineAC_Ghost.classList.add('hidden');
+            elements.triMain.setAttribute('points', "");
+            
+            if (type === 'none') {
+                elements.statusIcon.innerText = "⚪";
+                elements.statusTitle.innerText = "交點數量：0";
+                elements.statusDesc.innerText = "線段 AC 無法與底邊射線接觸。";
+                elements.analysisContent.innerHTML = "線段 AC 的長度小於點 A 到底邊的垂直距離。";
+                elements.lineAC.setAttribute('display', 'none');
+                document.getElementById('labelC').classList.add('hidden');
+                document.getElementById('labelD').classList.add('hidden');
+            } else if (type === 'one') {
+                elements.statusIcon.innerText = "🔵";
+                elements.statusTitle.innerText = "交點數量：1";
+                elements.statusDesc.innerText = "圓弧與射線僅有一個有效的交點。";
+                elements.analysisContent.innerHTML = "在此條件下，僅能決定出一個唯一的三角形。";
+                
+                elements.lineAC.setAttribute('display', 'inline');
+                elements.lineAC.setAttribute('x1', ax); elements.lineAC.setAttribute('y1', ay);
+                elements.lineAC.setAttribute('x2', cx); elements.lineAC.setAttribute('y2', 250);
+                elements.pointC.setAttribute('cx', cx); elements.pointC.setAttribute('cy', 250);
+                elements.pointC.classList.remove('hidden');
+                elements.triMain.setAttribute('points', `${b.x},${b.y} ${ax},${ay} ${cx},250`);
+                document.getElementById('labelC').setAttribute('x', cx - 5);
+                document.getElementById('labelC').setAttribute('y', 275);
+                document.getElementById('labelC').classList.remove('hidden');
+                document.getElementById('labelD').classList.add('hidden');
+            } else if (type === 'two') {
+                elements.statusIcon.innerText = "🟠";
+                elements.statusTitle.innerText = "交點數量：2";
+                elements.statusDesc.innerText = "圓弧與射線出現了兩個不同的交點。";
+                elements.analysisContent.innerHTML = "在此條件下，可以對應出兩種不同形狀的三角形。";
+                
+                elements.lineAC.setAttribute('display', 'inline');
+                elements.lineAC.setAttribute('x1', ax); elements.lineAC.setAttribute('y1', ay);
+                elements.lineAC.setAttribute('x2', cx); elements.lineAC.setAttribute('y2', 250);
+                elements.pointC.setAttribute('cx', cx); elements.pointC.setAttribute('cy', 250);
+                elements.pointC.classList.remove('hidden');
+                elements.triMain.setAttribute('points', `${b.x},${b.y} ${ax},${ay} ${cx},250`);
+                document.getElementById('labelC').setAttribute('x', cx - 5);
+                document.getElementById('labelC').setAttribute('y', 275);
+                document.getElementById('labelC').classList.remove('hidden');
+
+                if (ghostVisible) {
+                    elements.triGhost.setAttribute('points', `${b.x},${b.y} ${ax},${ay} ${dx},250`);
+                    elements.triGhost.classList.remove('hidden');
+                    elements.pointD.setAttribute('cx', dx); elements.pointD.setAttribute('cy', 250);
+                    elements.pointD.classList.remove('hidden');
+                    elements.lineAC_Ghost.setAttribute('x1', ax); elements.lineAC_Ghost.setAttribute('y1', ay);
+                    elements.lineAC_Ghost.setAttribute('x2', dx); elements.lineAC_Ghost.setAttribute('y2', 250);
+                    elements.lineAC_Ghost.classList.remove('hidden');
+                    document.getElementById('labelD').setAttribute('x', dx - 5);
+                    document.getElementById('labelD').setAttribute('y', 275);
+                    document.getElementById('labelD').classList.remove('hidden');
+                }
+            }
+        }
+
+        [elements.caseSelect, elements.sliderC, elements.sliderB, elements.sliderSwing].forEach(el => {
+            el.addEventListener('input', update);
+        });
+
+        elements.btnToggleSwing.addEventListener('click', () => {
+            swingLineVisible = !swingLineVisible;
+            elements.btnToggleSwing.innerText = `擺動參考線：${swingLineVisible ? '開' : '關'}`;
+            elements.btnToggleSwing.classList.toggle('bg-blue-100', swingLineVisible);
+            elements.btnToggleSwing.classList.toggle('text-blue-700', swingLineVisible);
+            update();
+        });
+
+        elements.toggleGhost.addEventListener('click', () => {
+            ghostVisible = !ghostVisible;
+            elements.toggleGhost.classList.toggle('bg-blue-600', ghostVisible);
+            update();
+        });
+
+        update();
+    </script>
+</body>
+</html>
